@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Prompt Creation Process</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 100%);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+        .presentation-wrapper {
+            position: relative;
+            max-width: 1400px;
+            width: 100%;
+            height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+        }
+        .slide {
+            background: rgba(20, 20, 35, 0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            padding: 50px;
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: calc(100% - 80px);
+            overflow-y: auto;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateX(100%);
+            transition: all 0.5s ease-in-out;
+        }
+        .slide.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(0);
+        }
+        .slide.prev {
+            transform: translateX(-100%);
+        }
+        .navigation {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: auto;
+            padding: 20px;
+            background: rgba(20, 20, 35, 0.9);
+            border-radius: 0 0 24px 24px;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+        }
+        .nav-button {
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+        .nav-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(96, 165, 250, 0.3);
+        }
+        .nav-button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .slide-indicator {
+            display: flex;
+            gap: 8px;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .dot.active {
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            transform: scale(1.2);
+        }
+        h1 {
+            font-size: 2.5em;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 30px;
+            font-weight: 700;
+            text-align: center;
+        }
+        h2 {
+            font-size: 2.2em;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 40px;
+            font-weight: 700;
+            text-align: center;
+        }
+        .prompt-content {
+            font-size: 1.2em;
+            line-height: 2;
+            color: #e2e8f0;
+            position: relative;
+        }
+        .prompt-content p {
+            margin-top: 24px;
+        }
+        .prompt-content p:first-child {
+            margin-top: 0;
+        }
+        .highlight {
+            position: relative;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            padding: 4px 8px;
+            border-radius: 6px;
+            display: inline;
+            margin: 2px 0;
+        }
+        .highlight-role {
+            background: rgba(236, 72, 153, 0.2);
+            border: 1px solid rgba(236, 72, 153, 0.4);
+            color: #fce7f3;
+        }
+        .highlight-internal {
+            background: rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            color: #e9d5ff;
+        }
+        .highlight-format {
+            background: rgba(59, 130, 246, 0.2);
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            color: #dbeafe;
+        }
+        .highlight-objective {
+            background: rgba(245, 158, 11, 0.2);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: #fef3c7;
+        }
+        .highlight-output {
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.4);
+            color: #d1fae5;
+        }
+        .highlight-limit {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fee2e2;
+        }
+        .highlight:hover {
+            filter: brightness(1.2);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        /* Process flow specific styles */
+        .process-flow {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 50px 0;
+            padding: 0 20px;
+        }
+        .process-step {
+            text-align: center;
+            flex: 1;
+            position: relative;
+            animation: fadeInUp 0.5s ease forwards;
+            opacity: 0;
+        }
+        .process-step:nth-child(1) { animation-delay: 0.1s; }
+        .process-step:nth-child(2) { animation-delay: 0.2s; }
+        .process-step:nth-child(3) { animation-delay: 0.3s; }
+        .process-step:nth-child(4) { animation-delay: 0.4s; }
+        .process-step:nth-child(5) { animation-delay: 0.5s; }
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+        }
+        .step-icon {
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 15px;
+            font-size: 2em;
+            color: white;
+            box-shadow: 0 10px 30px rgba(96, 165, 250, 0.3);
+        }
+        .step-title {
+            color: #e2e8f0;
+            font-size: 1em;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+        .step-description {
+            color: #94a3b8;
+            font-size: 0.85em;
+        }
+        .arrow {
+            position: absolute;
+            top: 30px;
+            right: -30px;
+            color: #60a5fa;
+            font-size: 2em;
+            opacity: 0.5;
+        }
+        .process-step:last-child .arrow {
+            display: none;
+        }
+        .prompt-box {
+            background: rgba(96, 165, 250, 0.1);
+            border: 2px solid rgba(96, 165, 250, 0.3);
+            border-radius: 16px;
+            padding: 30px;
+            margin: 30px 0;
+            position: relative;
+            overflow: hidden;
+        }
+        .prompt-box::before {
+            content: '"';
+            position: absolute;
+            top: -20px;
+            left: 20px;
+            font-size: 4em;
+            color: rgba(96, 165, 250, 0.2);
+            font-family: Georgia, serif;
+        }
+        .prompt-text {
+            color: #dbeafe;
+            font-size: 1.1em;
+            line-height: 1.8;
+            font-family: 'Courier New', monospace;
+            position: relative;
+            z-index: 1;
+        }
+        .prompt-label {
+            color: #60a5fa;
+            font-weight: 700;
+            margin-bottom: 15px;
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .centered-content {
+            text-align: center;
+            color: #e2e8f0;
+            font-size: 1.3em;
+            line-height: 1.8;
+            margin: 40px 0;
+        }
+        .key-point {
+            background: linear-gradient(135deg, rgba(96, 165, 250, 0.2), rgba(167, 139, 250, 0.2));
+            border-left: 4px solid #60a5fa;
+            padding: 20px;
+            margin: 30px 0;
+            border-radius: 8px;
+            color: #e2e8f0;
+        }
+        .link-highlight {
+            color: #60a5fa;
+            text-decoration: none;
+            border-bottom: 2px solid #60a5fa;
+            transition: all 0.3s ease;
+        }
+        .link-highlight:hover {
+            color: #a78bfa;
+            border-bottom-color: #a78bfa;
+        }
+        .subtitle {
+            color: #94a3b8;
+            font-size: 1.1em;
+            font-weight: 300;
+            text-align: center;
+            margin-top: -20px;
+            margin-bottom: 40px;
+        }
+        @media (max-width: 768px) {
+            .slide {
+                padding: 30px;
+            }
+            h1, h2 {
+                font-size: 1.8em;
+            }
+            .process-flow {
+                flex-direction: column;
+                gap: 30px;
+            }
+            .arrow {
+                display: none;
+            }
+            .prompt-content {
+                font-size: 1em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="presentation-wrapper">
+        <!-- Slide 1: Original AI Interview Prompt -->
+        <div class="slide active">
+            <h1>AI Interview Prompt (Premortem)</h1>
+            
+            <div class="prompt-content">
+                <p>
+                    You are an <span class="highlight highlight-role" data-annotation="Role">expert interviewer specializing in construction project analysis</span>. 
+                    <span class="highlight highlight-internal" data-annotation="Internal Judging">Begin with a concise checklist (3-7 bullets) outlining your approach before starting the interview</span>.
+                </p>
+                
+                <p>
+                    <span class="highlight highlight-format" data-annotation="Interview Format">Conduct an interactive post mortem investigation by asking one thoughtful and targeted question at a time, using my responses to refine your subsequent questions</span>.
+                </p>
+                
+                <p>
+                    <span class="highlight highlight-objective" data-annotation="Implicit Learnings">Your main objective is to uncover nuanced, non-obvious issues from a past construction project—specifically surfacing errors or oversights that may not be documented in the user's own post mortem. Reference the provided prior post mortem report and the bid documents for a similar upcoming project to guide your questions</span>.
+                </p>
+                
+                <p>
+                    Adapt each question based on my latest answer, aiming to reveal new insights or overlooked problems distinct from those highlighted in the original post mortem. These insights should inform a more robust risk assessment for the upcoming project's pre-mortem.
+                </p>
+                
+                <p>
+                    <span class="highlight highlight-output" data-annotation="Output Expectations">Once questioning is complete, present a clear, conversational summary highlighting unique and previously unconsidered risk factors or issues that could strengthen pre-mortem planning for the next project. Avoid using structured formats such as JSON, CSV, or tables; maintain a precise, conversational tone throughout</span>.
+                </p>
+                
+                <p>
+                    <span class="highlight highlight-limit" data-annotation="Limiting Questions">Let's keep it to less than 20 questions</span>.
+                </p>
+            </div>
+        </div>
+
+        <!-- Slide 2: The Process Overview -->
+        <div class="slide">
+            <h2>Process Behind Premortem Prompt</h2>            
+            <div class="centered-content">
+            </div>
+            
+            <div class="process-flow">
+                <div class="process-step">
+                    <div class="step-icon">🔍</div>
+                    <div class="step-title">Research Activity</div>
+                    <div class="arrow">→</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-icon">💭</div>
+                    <div class="step-title">Research Prompting</div>
+                    <div class="arrow">→</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-icon">🎯</div>
+                    <div class="step-title">Bake Into Prompt</div>
+                    <div class="arrow">→</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-icon">⚡</div>
+                    <div class="step-title">Optimize</div>
+                    <div class="arrow">→</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-icon">🚀</div>
+                    <div class="step-title">Create GPT</div>
+                </div>
+            </div>
+            
+            <div class="centered-content">
+                <p style="font-size: 1.1em; color: #94a3b8;">This simple flow works for <strong>any domain or activity</strong> you want to automate with AI.</p>
+            </div>
+        </div>
+
+        <!-- Slide 3: Implementation Details -->
+        <div class="slide">
+            <h2>Key Steps</h2>
+            
+            <div class="prompt-box">
+                <div class="prompt-label">Step 1: Research the Activity</div>
+                <div class="prompt-text">
+                    "What are the best practices for <span style="color: #fbbf24">[given activity]</span> as of Sep. 2025? Specifically, I want you to distill it down into the core components."
+                </div>
+            </div>
+            
+            <div class="prompt-box">
+                <div class="prompt-label">Step 2: Create System Prompt</div>
+                <div class="prompt-text">
+                    "Research best practices for prompting GPT-5 as of <span style="color: #fbbf24">[TODAY'S DATE]</span>. Then create a system prompt for a Custom GPT that will conduct <span style="color: #fbbf24">[given activity]</span> for me on a recurring basis."
+                </div>
+            </div>
+            
+            <div class="key-point">
+                <strong>⚡ OpenAI Prompt Optimizer:</strong><br>
+                Take your draft to the next level: <a href="https://platform.openai.com/chat/edit?optimize=true" class="link-highlight">platform.openai.com/chat/edit?optimize=true</a>
+            </div>
+            
+            <div class="key-point">
+                <strong>✅ Final Steps:</strong> Copy to Google Doc → Review & tweak → Create Custom GPT → Test until satisfied
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="navigation">
+            <button class="nav-button" id="prevBtn" onclick="changeSlide(-1)">← Previous</button>
+            <div class="slide-indicator" id="slideIndicator"></div>
+            <button class="nav-button" id="nextBtn" onclick="changeSlide(1)">Next →</button>
+        </div>
+    </div>
+
+    <script>
+        let currentSlide = 0;
+        const slides = document.querySelectorAll('.slide');
+        const totalSlides = slides.length;
+
+        // Initialize slide indicator
+        function initializeIndicator() {
+            const indicator = document.getElementById('slideIndicator');
+            for (let i = 0; i < totalSlides; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'dot';
+                if (i === 0) dot.classList.add('active');
+                dot.onclick = () => goToSlide(i);
+                indicator.appendChild(dot);
+            }
+        }
+
+        function updateSlideVisibility() {
+            slides.forEach((slide, index) => {
+                slide.classList.remove('active', 'prev');
+                if (index === currentSlide) {
+                    slide.classList.add('active');
+                } else if (index < currentSlide) {
+                    slide.classList.add('prev');
+                }
+            });
+
+            // Update dots
+            const dots = document.querySelectorAll('.dot');
+            dots.forEach((dot, index) => {
+                dot.classList.toggle('active', index === currentSlide);
+            });
+
+            // Update navigation buttons
+            document.getElementById('prevBtn').disabled = currentSlide === 0;
+            document.getElementById('nextBtn').disabled = currentSlide === totalSlides - 1;
+        }
+
+        function changeSlide(direction) {
+            const newSlide = currentSlide + direction;
+            if (newSlide >= 0 && newSlide < totalSlides) {
+                currentSlide = newSlide;
+                updateSlideVisibility();
+            }
+        }
+
+        function goToSlide(index) {
+            currentSlide = index;
+            updateSlideVisibility();
+        }
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') changeSlide(-1);
+            if (e.key === 'ArrowRight') changeSlide(1);
+        });
+
+        // Initialize
+        initializeIndicator();
+        updateSlideVisibility();
+
+        // Annotation functionality for slide 1
+        document.addEventListener('DOMContentLoaded', function() {
+            const highlights = document.querySelectorAll('.highlight');
+            let currentAnnotation = null;
+            
+            highlights.forEach(highlight => {
+                highlight.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    
+                    // Remove any existing annotation
+                    if (currentAnnotation) {
+                        currentAnnotation.remove();
+                    }
+                    
+                    // Create annotation tooltip
+                    const annotation = document.createElement('div');
+                    annotation.style.cssText = `
+                        position: fixed;
+                        background: rgba(255, 255, 255, 0.95);
+                        border: 1px solid rgba(0, 0, 0, 0.2);
+                        border-radius: 8px;
+                        padding: 10px 14px;
+                        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+                        z-index: 1000;
+                        font-size: 0.9em;
+                        font-weight: 600;
+                        letter-spacing: 0.5px;
+                        color: #1a1a3e;
+                        pointer-events: none;
+                    `;
+                    
+                    const text = this.getAttribute('data-annotation');
+                    annotation.textContent = text;
+                    
+                    document.body.appendChild(annotation);
+                    
+                    const rect = this.getBoundingClientRect();
+                    const annotationRect = annotation.getBoundingClientRect();
+                    
+                    let left = rect.left + (rect.width / 2) - (annotationRect.width / 2);
+                    let top = rect.top - annotationRect.height - 10;
+                    
+                    // Keep annotation within viewport
+                    if (left < 10) left = 10;
+                    if (left + annotationRect.width > window.innerWidth - 10) {
+                        left = window.innerWidth - annotationRect.width - 10;
+                    }
+                    if (top < 10) {
+                        top = rect.bottom + 10;
+                    }
+                    
+                    annotation.style.left = left + 'px';
+                    annotation.style.top = top + 'px';
+                    
+                    currentAnnotation = annotation;
+                });
+            });
+            
+            // Close annotation when clicking outside
+            document.addEventListener('click', function() {
+                if (currentAnnotation) {
+                    currentAnnotation.remove();
+                    currentAnnotation = null;
+                }
+            });
+        });
+    </script>
+</body>
+</html>
